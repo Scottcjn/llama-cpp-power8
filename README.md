@@ -211,7 +211,9 @@ If this helped you, please:
 
 ## License
 
-MIT License - Free to use, but please keep the copyright notice and attribution.
+Apache License 2.0. See [LICENSE](LICENSE).
+
+`ggml/src/ggml-cpu/arch/powerpc/quants.c` and `ggml/src/ggml-cpu/arch/powerpc/cpu-feats.cpp` are modified copies of files from [llama.cpp/ggml](https://github.com/ggml-org/llama.cpp), which are MIT-licensed (Copyright (c) 2023-2026 The ggml authors). Those two files keep their MIT terms.
 
 ---
 
