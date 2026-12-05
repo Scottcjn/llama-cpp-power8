@@ -13,6 +13,9 @@ Run your own models on your own hardware. This provides POWER8-specific optimiza
 
 - **power8-compat.h** - POWER9 intrinsics compatibility layer for POWER8
 - **ggml-dcbt-resident.h** - Full L2/L3 cache-resident prefetch hints
+- **ggml-intelligent-collapse.h**, **ggml-topk-collapse-vsx.h** - vec_perm collapse kernels (from [ram-coffers](https://github.com/Scottcjn/ram-coffers))
+- **ggml-top4-vsx.h** - exact VSX top-4 threshold used by the collapse (POWER8 and POWER9)
+- **ggml-p9-collapse.h** - POWER9 (ISA 3.0) path for the collapse kernels, falls back to the POWER8 headers elsewhere
 - **altivec_benchmark.c** - AltiVec/VSX performance benchmark
 
 ## Performance
@@ -90,6 +93,34 @@ leaves them disabled (`GGML_MASS_AVAILABLE 0`).
 ### Fallback Behavior (Without VSX Acceleration)
 
 When building or running on targets where POWER8 VSX vector extensions are unavailable (or when compiling with generic PowerPC flags without `-mvsx -maltivec`), llama.cpp automatically falls back to scalar floating-point and integer routines. This ensures functional compatibility across all generic PowerPC environments while maintaining optimal vectorized paths when VSX hardware acceleration is present.
+
+## POWER9 Collapse Path and the Faster Top-4 Threshold
+
+`ggml-pse-integration.h` now includes `ggml-p9-collapse.h`. On a `-mcpu=power9` (or later) build it selects POWER9 versions of the collapse kernels; on any other build it includes `ggml-intelligent-collapse.h` and `ggml-topk-collapse-vsx.h` unchanged. Selection keys on the compiler-set `_ARCH_PWR9`, not on `__POWER9_VECTOR__`, because `power8-compat.h` defines `__POWER9_VECTOR__` on POWER8 builds.
+
+`approx_top4_threshold()` in the POWER8 header now uses an exact VSX top-4 network (`ggml-top4-vsx.h`) for n >= 96. It uses only ISA 2.06 VSX, so it applies to POWER8 builds too.
+
+**How these numbers were measured:** all on one POWER9 (Raptor Talos II, 2x 8-core, 3.49 GHz, gcc 14.2), comparing the POWER8 code built with `-mcpu=power8` against the same or new code built with `-mcpu=power9`. They measure the instruction-set and code change, not POWER8 vs POWER9 hardware. **Nothing here was run on a real POWER8.** Cycles from the perf cycle counter, median of 9 runs, single thread, data in L1/L2.
+
+| Kernel | -mcpu=power8 build | POWER9 path or new code | Speedup |
+|---|---|---|---|
+| top-4 threshold, n=4096: old scalar scan vs VSX network, both built `-mcpu=power8` | 12,954 cycles | 7,967 | 1.63x |
+| top-4 threshold, n=1024 (same comparison) | 3,194 | 2,148 | 1.49x |
+| `intelligent_collapse_scores`, n=1024: original P8 header vs POWER9 path | 4,905 | 3,234 | 1.52x |
+| `intelligent_collapse_scores`, n=4096: original P8 header vs POWER9 path | 19,243 | 12,362 | 1.56x |
+| `intelligent_collapse_scores`, n=1024 / 4096: P8 header WITH the top-4 backport vs POWER9 path | 3,603 / 13,685 | 3,228 / 12,383 | 1.11-1.12x |
+| `intelligent_collapse_scores`, n <= 64 | | | ~1.1x (within noise) |
+| `apply_topk_mask_vsx`, n=1024-4096 | 1,574 / 6,224 | 665 / 2,570 | 2.37-2.42x |
+| permute stream, new control vector every 16 bytes | 8,557 | 1,721 | 4.97x |
+| 16 patterns live at once | 4,616 | 3,504 | 1.32x |
+
+Most of the collapse speedup is the top-4 backport, which POWER8 builds get as well; what POWER9 adds on top is about 1.1x for that kernel. Below n=96 the VSX threshold is slower, so it is used only from n=96. Small-n timings varied by up to 15-20% between runs of identical code.
+
+`vperm`, `vpermr`, `xxperm` and `xxpermr` all measured 3 cycles latency and about 2 per cycle throughput on this POWER9. The POWER9 gains come from removing the little-endian control complement and load/store swaps, and from `xxpermr` reaching all 64 VSX registers, not from a faster permute.
+
+Outputs are bit-identical to the POWER8 kernels (1,000,000 random trials per kernel, including +-0, +-inf, NaN, denormals and ties; built and checked with both `-mcpu=power8` and `-mcpu=power9`). The harness is in `bench/p9-collapse/` (`make && ./p9bench check`; needs a POWER9 or later host). The one intended difference: for a misaligned `scores` pointer the POWER8 `vec_ld`/`vec_st` code rounds the address down and processes the wrong floats; the POWER9 path uses unaligned loads. All callers pass 16-byte-aligned buffers.
+
+The optional `p9c_vec_dot_q4_0_q8_0` in `ggml-p9-collapse.h` (`vmsummbm` with a bias correction) measured 1.33x on the q4_0 x q8_0 dot product, but only with the fp16 lookup table for the block scales. On this POWER9 a dependent `xscvhpdp` costs about 40-46 cycles, and using it made the dot product 2.5x slower than the table.
 
 ## Running Inference
 

@@ -22,9 +22,8 @@
 
 /* Core PSE components */
 #include "power8-compat.h"
-#include "ggml-intelligent-collapse.h"
+#include "ggml-p9-collapse.h"         /* POWER9 paths; otherwise includes ggml-intelligent-collapse.h + ggml-topk-collapse-vsx.h */
 #include "ggml-vcipher-collapse.h"     /* Hardware crypto collapse (ISA 2.07 vcipher) */
-#include "ggml-topk-collapse-vsx.h"
 #include "pse-entropy-burst.h"
 #include "ggml-ram-coffers.h"
 #include "ggml-dcbt-resident.h"
