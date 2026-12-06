@@ -20,7 +20,28 @@ Run your own models on your own hardware. This provides POWER8-specific optimiza
 
 ## Performance
 
-Tested on IBM Power System S824 (dual 8-core POWER8, 576GB RAM):
+In llama-bench nomenclature, `pp128` denotes prompt processing with 128 prompt
+tokens, and `tg32` denotes text generation of 32 tokens. These are separate
+workload measurements. See the [llama-bench workload documentation](https://github.com/ggml-org/llama.cpp/tree/master/tools/llama-bench).
+
+The [original README](https://github.com/Scottcjn/llama-cpp-power8/blob/85afd6a979b24496b1e622ba3c907caceac4237a/README.md)
+published the first three rows alongside a TinyLlama example using
+`-t 64 -p 128 -n 32`; exact model files, revision, NUMA binding, and raw output
+for those rows were not recorded.
+
+Raw llama-bench output for the rows in both tables below is not in this
+repository; a fresh pinned POWER8 run is tracked in [#44](https://github.com/Scottcjn/llama-cpp-power8/issues/44).
+
+For future POWER8 runs, record the following with each reported result:
+
+- Model filename, quantization, and SHA-256.
+- llama.cpp commit and build configuration.
+- Full benchmark command, including prompt and generation token counts.
+- Machine and processor details, thread count, CPU binding, and NUMA policy.
+- Warm-up and repetition counts, every raw `llama-bench -o jsonl` sample, and
+  checksums for the retained output.
+
+Reported on IBM Power System S824 (dual 8-core POWER8, 576GB RAM):
 
 | Model | pp128 (tokens/s) | tg32 (tokens/s) |
 |-------|-----------------|-----------------|
