@@ -143,6 +143,10 @@ Outputs are bit-identical to the POWER8 kernels (1,000,000 random trials per ker
 
 The optional `p9c_vec_dot_q4_0_q8_0` in `ggml-p9-collapse.h` (`vmsummbm` with a bias correction) measured 1.33x on the q4_0 x q8_0 dot product, but only with the fp16 lookup table for the block scales. On this POWER9 a dependent `xscvhpdp` costs about 40-46 cycles, and using it made the dot product 2.5x slower than the table.
 
+## POWER10: MMA Kernels for Q4_K and MXFP4 (Experimental)
+
+[`power10/`](power10/) has a llama.cpp patch that uses the POWER10 matrix units for Q4_K and MXFP4 models. On gpt-oss-20b, prompt processing went from 30 to about 80 tokens per second and generation from 18.4 to 22.5, compared with the same build with the new path turned off. Measured with 8 vCPUs on a shared virtualized instance at the OSU Open Source Lab. See [`power10/README.md`](power10/README.md) for all results, limits and build steps.
+
 ## Running Inference
 
 ```bash
@@ -258,6 +262,10 @@ If this helped you, please:
 - [ggerganov/llama.cpp](https://github.com/ggerganov/llama.cpp) - Original project
 - **Scott (Scottcjn)** - Creator, architect, hardware lab, POWER8 optimizations
 - **Claude (Opus 4.1/4.5)** - Implementation assistance
+- **[Oregon State University Open Source Lab](https://osuosl.org/)** - Hosts the POWER10 virtual machine used for the POWER10 work. Thank you!
+- **[IBM](https://www.ibm.com/power)** - Approved our POWER10 access through the Open Source Lab. Thank you!
+
+These thanks are for hardware access and do not imply endorsement by Oregon State University or IBM.
 
 *Designed by Scott, coded with Claude*
 
