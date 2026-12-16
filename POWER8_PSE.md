@@ -15,9 +15,15 @@ in a single POWER8 cycle across 128 threads.
 | Stock llama.cpp (scalar) | 16.74 t/s | — | TinyLlama 1.1B Q4 baseline |
 | + POWER8 VSX | 66.49 t/s | — | Vector ops enabled |
 | + PSE + 64 threads optimal | 84.62 t/s | — | Thread tuning |
-| + Full L2/L3 resident prefetch | **147.54 t/s** | **18.88 t/s** | dcbt_resident enabled |
+| Later PSE build (2025-12-16) | **147.54 t/s** | **18.88 t/s** | Cause of the gain not established, see below |
 | GPT-OSS 120B MXFP4 MoE | — | **6.42 t/s** | 116B param MoE, 60GB model |
 | Qwen2.5-14B Q4 + RPC GPU | 68.8 t/s | 14.9 t/s | Via 40GbE to C4130 V100 |
+
+> **Correction (2026-12-16):** this result used to be credited to "L2/L3 resident
+> prefetch". That explanation was wrong: the prefetch instruction in
+> `ggml-dcbt-resident.h` was malformed, and POWER has no "resident" `dcbt` hint. The
+> 147.5 tokens/s is the figure recorded in December 2025. We have not re-measured it
+> since, and we do not yet know what produced the gain over the earlier 84.6.
 
 **Key finding**: 64 threads optimal, NOT 128 (SMT8 contention above 64)
 
@@ -26,7 +32,7 @@ in a single POWER8 cycle across 128 threads.
 | Header | Purpose | In this repo |
 |--------|---------|--------------|
 | `ggml-pse-integration.h` | Master PSE integration — include this first | yes |
-| `ggml-dcbt-resident.h` | Full L2/L3 resident dcbt prefetch (the 147 t/s enabler) | yes |
+| `ggml-dcbt-resident.h` | `dcbt` cache prefetch helpers | yes |
 | `ggml-intelligent-collapse.h` | Hebbian Top-K vec_perm collapse | no |
 | `ggml-vcipher-collapse.h` | Hardware crypto collapse (ISA 2.07 vcipher) | no |
 | `ggml-topk-collapse-vsx.h` | 12-op vec_perm attention collapse | no |

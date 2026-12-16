@@ -250,6 +250,10 @@ ported onto current master `ac4cdde` (2026-06-10).
 the headline for MoE: context ingestion is the dominant cost for agent workloads, and
 dcbt-resident prefetch + vec_msum paths attack exactly that.
 
+> **Correction (2026-12-16):** the "dcbt-resident" prefetch did not work as described
+> (see `ggml-dcbt-resident.h`), so it should not be credited for this gain. The
+> measured speeds are unchanged.
+
 **Why this matters**: PSE was written for dense models (TinyLlama/DeepSeek era).
 It transferred to a mixture-of-experts architecture it had never seen, on a llama.cpp
 tree 2.5 months newer, with one 8-line manual fix. Substrate work outlives model

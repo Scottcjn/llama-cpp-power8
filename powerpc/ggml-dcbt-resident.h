@@ -1,13 +1,18 @@
 /*
- * ggml-dcbt-resident.h - Full L2/L3 Resident Prefetch for POWER8
+ * ggml-dcbt-resident.h - dcbt cache prefetch helpers for POWER
  *
- * THE MISSING PIECE: TH=0x10 full block resident keeps weights HOT
- * This is what enabled 117 t/s peak - Claude dropped it in updates!
+ * Correction, 2026-12-16: earlier versions said these macros kept data
+ * "resident" in L2/L3. They did not.
  *
- * POWER8 dcbt Hint Types:
- * - TH=0x00: Normal prefetch (may evict)
- * - TH=0x10: FULL BLOCK RESIDENT - stays in L2/L3 until explicit invalidate
- * - TH=0x18: Partial resident
+ *   - The old form, "dcbt 16, %0, 0", does not set TH=16. The assembler reads
+ *     it as RA=r16, RB=addr, TH=0: an ordinary prefetch of (addr + r16), which
+ *     is usually the wrong address.
+ *   - dcbt has no "resident" hint. TH=16 is the transient hint (dcbtt), which
+ *     says the data will probably be used only briefly.
+ *
+ * All macros now issue an ordinary prefetch of the address they are given. It
+ * is only a hint: the line can be evicted at any time. The old names are kept
+ * so that existing code still compiles. No speedup is claimed for this header.
  */
 
 #ifndef GGML_DCBT_RESIDENT_H
@@ -17,45 +22,28 @@
 
 #ifdef __powerpc64__
 
-/*===========================================================================
- * FULL RESIDENT PREFETCH - The 117 t/s Enabler
- *
- * dcbt with TH=0x10 marks cache lines as "resident" - they stay hot
- * in L2 (512KB/core) and L3 (8MB/core) until explicitly evicted.
- *
- * This is CRITICAL for matmul where we reuse weights across many tokens.
- *===========================================================================*/
-
-/* Full block resident - KEEPS WEIGHTS HOT */
-#define DCBT_RESIDENT_FULL(addr) \
-    __asm__ __volatile__("dcbt 16, %0, 0" : : "b"(addr) : "memory")
-
-/* Partial resident - for collapse patterns */
-#define DCBT_RESIDENT_PARTIAL(addr) \
-    __asm__ __volatile__("dcbt 24, %0, 0" : : "b"(addr) : "memory")
-
-/* Normal prefetch (for comparison) */
+/* Ordinary prefetch of the cache line that holds addr (RA=0, RB=addr, TH=0) */
 #define DCBT_NORMAL(addr) \
     __asm__ __volatile__("dcbt 0, %0" : : "r"(addr))
 
-/* Stream prefetch with stream ID (0-7) */
-#define DCBT_STREAM(addr, stream_id) \
-    __asm__ __volatile__("dcbt %1, %0" : : "r"(addr), "i"(stream_id))
+/* Old names, kept for compatibility. All are ordinary prefetches. */
+#define DCBT_RESIDENT_FULL(addr)     DCBT_NORMAL(addr)
+#define DCBT_RESIDENT_PARTIAL(addr)  DCBT_NORMAL(addr)
+#define DCBT_STREAM(addr, stream_id) do { (void)(stream_id); DCBT_NORMAL(addr); } while (0)
 
-/* Prefetch entire weight tensor to L2/L3 resident */
+/* Touch every cache line of a buffer. Only useful for buffers that fit in cache. */
 static inline void dcbt_resident_weights(const void* base, size_t bytes) {
     const size_t CACHE_LINE = 128;  /* POWER8 cache line */
     const char* p = (const char*)base;
     const char* end = p + bytes;
-    
-    /* Prefetch every cache line as FULL RESIDENT */
+
     while (p < end) {
         DCBT_RESIDENT_FULL(p);
         p += CACHE_LINE;
     }
 }
 
-/* Prefetch Q/K/V for attention - all FULL RESIDENT */
+/* Prefetch Q/K/V for attention */
 static inline void dcbt_resident_qkv(
     const void* Q, const void* K, const void* V,
     size_t qkv_bytes
@@ -65,17 +53,15 @@ static inline void dcbt_resident_qkv(
     dcbt_resident_weights(V, qkv_bytes);
 }
 
-/* Prefetch matmul weights - most critical path */
+/* Prefetch matmul weights and input */
 static inline void dcbt_resident_matmul(
     const void* weights,
     size_t weight_bytes,
     const void* input,
     size_t input_bytes
 ) {
-    /* Weights are reused many times - FULL RESIDENT */
     dcbt_resident_weights(weights, weight_bytes);
-    
-    /* Input only used once - normal prefetch */
+
     const size_t CACHE_LINE = 128;
     const char* p = (const char*)input;
     const char* end = p + input_bytes;
@@ -85,12 +71,12 @@ static inline void dcbt_resident_matmul(
     }
 }
 
-#else  /* Not POWER8 */
+#else  /* not 64-bit POWER */
 
 #define DCBT_RESIDENT_FULL(addr) (void)(addr)
 #define DCBT_RESIDENT_PARTIAL(addr) (void)(addr)
 #define DCBT_NORMAL(addr) (void)(addr)
-#define DCBT_STREAM(addr, id) (void)(addr)
+#define DCBT_STREAM(addr, id) do { (void)(addr); (void)(id); } while (0)
 
 static inline void dcbt_resident_weights(const void* base, size_t bytes) {
     (void)base; (void)bytes;
