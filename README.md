@@ -269,7 +269,7 @@ If this helped you, please:
 - [ggerganov/llama.cpp](https://github.com/ggerganov/llama.cpp) - Original project
 - **Scott (Scottcjn)** - Creator, architect, hardware lab, POWER8 optimizations
 - **Claude (Opus 4.1/4.5)** - Implementation assistance
-- **[Oregon State University Open Source Lab](https://osuosl.org/)** - Hosts the POWER10 virtual machine used for the POWER10 work. Thank you!
+- **[Oregon State University Open Source Lab](https://osuosl.org/)** - Hosts the POWER10 virtual machine used for the POWER10 work. Thank you, and thanks to Lance Albertson, the lab's director, who reviewed and approved the request.
 - **[IBM](https://www.ibm.com/power)** - Approved our POWER10 access through the Open Source Lab. Thank you!
 
 These thanks are for hardware access and do not imply endorsement by Oregon State University or IBM.

@@ -48,7 +48,7 @@ This fetches the tested llama.cpp commit, applies the patch, builds it and runs 
 
 ## Thanks
 
-Thank you to the [Oregon State University Open Source Lab](https://osuosl.org/) for hosting the POWER10 virtual machine, and to [IBM](https://www.ibm.com/power) for approving the access. This does not imply that either of them endorses this project.
+Thank you to the [Oregon State University Open Source Lab](https://osuosl.org/) and its director, Lance Albertson, for hosting the POWER10 virtual machine, and to [IBM](https://www.ibm.com/power) for approving the access. This does not imply that either of them endorses this project.
 
 The kernels were written with Claude (Anthropic's AI) and checked on real POWER10 hardware.
 
