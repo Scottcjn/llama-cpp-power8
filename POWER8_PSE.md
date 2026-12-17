@@ -51,10 +51,21 @@ in a single POWER8 cycle across 128 threads.
 | `power8-compat.h` | POWER9→POWER8 intrinsic compatibility shims | yes |
 | `pse-entropy-burst.h` | mftb timebase hardware entropy injection | yes |
 
-Headers marked "no" live only in the full llama.cpp POWER8 working tree and are
-not published here. `ggml-pse-integration.h` includes several of them, so it does
-not compile from this repository alone; the other "yes" headers are standalone
+Headers marked "no" are not published here. Several of them are in
+[ram-coffers](https://github.com/Scottcjn/ram-coffers), which is AGPL-3.0-or-later
+(this repository is Apache-2.0). `ggml-pse-integration.h` treats five of them as
+optional: `ggml-ram-coffers.h`, `ggml-vcipher-collapse.h`, `ggml-pse-symbolic-gate.h`,
+`ggml-neuromorphic-coffers.h` and `ggml-symbolic-neural-bridge.h`. Each is used when
+it is on the include path. When it is not, a fallback takes its place (no coffers,
+always collapse, one default route) and the startup banner says the feature is not
+built in. So the header compiles from this repository alone; the
+`pse_integration_clean_clone` tests build and run it that way. Define
+`PSE_NO_OPTIONAL` to force the fallbacks. The other "yes" headers are standalone
 (checked at build time by the `header_selfcontained` CMake target).
+
+Note: with all of the ram-coffers headers on the path the build currently stops,
+because `ggml-neuromorphic-coffers.h` and `ggml-symbolic-neural-bridge.h` both
+define `tetra_t`. That is a problem between those two headers, not in this repository.
 `ggml-gpu-offload-integration.h` expects `ggml-gpu-offload-local.h` from the full
 tree; a declaration-only stub for tests is in `tests/stubs/`.
 

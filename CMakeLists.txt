@@ -63,10 +63,30 @@ if(HAS_ALTIVEC)
     endforeach()
 endif()
 
+# ggml-pse-integration.h from a clean clone: the optional headers it can use
+# (RAM coffers, vcipher collapse, symbolic gate, ...) are not in this
+# repository, so it must build, link and run with its fallbacks. Checked for
+# both copies of the header.
+if(HAS_ALTIVEC)
+    foreach(variant IN ITEMS ggml powerpc)
+        if(variant STREQUAL "ggml")
+            set(_pse_dir ${POWERPC_INCLUDE_DIR})
+        else()
+            set(_pse_dir ${POWERPC_COMPAT_DIR})
+        endif()
+        add_executable(test_pse_integration_clean_clone_${variant}
+            tests/test_pse_integration_clean_clone.c
+            ${POWERPC_INCLUDE_DIR}/ggml-pse-state.c)
+        target_include_directories(test_pse_integration_clean_clone_${variant} BEFORE PRIVATE ${_pse_dir})
+        target_compile_options(test_pse_integration_clean_clone_${variant} PRIVATE -Wall -Wno-unknown-pragmas)
+        target_link_libraries(test_pse_integration_clean_clone_${variant} m)
+        add_test(NAME pse_integration_clean_clone_${variant} COMMAND test_pse_integration_clean_clone_${variant})
+    endforeach()
+endif()
+
 # Header self-containment: every standalone header must compile as the first
 # include of a translation unit (catches missing <stdint.h>/<stddef.h> etc.).
-# ggml-pse-integration.h is excluded: it pulls in PSE headers that live only
-# in the full llama.cpp POWER8 tree, not in this repository.
+# ggml-pse-integration.h is covered by the clean-clone test above instead.
 set(_standalone_headers
     ggml-dcbt-resident.h
     ggml-gpu-offload-integration.h
