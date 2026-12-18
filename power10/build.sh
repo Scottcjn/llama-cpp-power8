@@ -19,7 +19,7 @@ cmake -S llama.cpp -B "build-$CPU" -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_S
     -DGGML_NATIVE=OFF -DGGML_CPU_POWERPC_CPUTYPE="$CPU" -DLLAMA_BUILD_SERVER=OFF -DLLAMA_BUILD_UI=OFF
 ninja -C "build-$CPU" llama-bench llama-completion
 
-for t in test_q4_k test_mxfp4; do
+for t in test_q4_k test_q6_k test_mxfp4; do
     "${CXX:-g++}" -std=c++17 -O2 -mcpu="$CPU" -Illama.cpp/ggml/include -Illama.cpp/ggml/src -Illama.cpp/ggml/src/ggml-cpu \
         "$HERE/tests/$t.cpp" -o "build-$CPU/$t" \
         -Wl,--start-group $(find "build-$CPU" -name 'libggml*.a') -Wl,--end-group -fopenmp -lm

@@ -1,25 +1,27 @@
-# POWER10 MMA kernels for Q4_K and MXFP4
+# POWER10 MMA kernels for Q4_K, Q6_K and MXFP4
 
-A patch for [llama.cpp](https://github.com/ggml-org/llama.cpp) that runs Q4_K (Q4_K_M, Q4_K_S) and MXFP4 (gpt-oss) weights on the POWER10 matrix units (MMA). At the commit it is based on, upstream llama.cpp uses MMA for F32, F16, BF16, Q8_0 and Q4_0, but not for these two formats.
+A patch for [llama.cpp](https://github.com/ggml-org/llama.cpp) that runs Q4_K, Q6_K and MXFP4 (gpt-oss) weights on the POWER10 matrix units (MMA). At the commit it is based on, upstream llama.cpp uses MMA for F32, F16, BF16, Q8_0 and Q4_0, but not for these three formats. Q6_K matters for Q4_K_M files too, because they store some of their largest tensors as Q6_K.
 
 **Status: experimental.** It has not been submitted to or reviewed by the llama.cpp project.
 
 ## Results
 
-Tokens per second, higher is better. Based on llama.cpp commit `e14727229`, with 8 threads, gcc 13.3 and Ubuntu 24.04. "Without" is the same build with the new path turned off (`--repack 0`), which runs llama.cpp's normal code.
+Tokens per second, higher is better. Based on llama.cpp commit `e14727229`, with 8 threads, gcc 13.3 and Ubuntu 24.04. "Without" is the same build with the new path turned off (`--repack 0`), which runs llama.cpp's normal code. Medians of 5 alternating rounds, 2026-12-18.
 
 | Model | Test | Without | With | Change |
 |---|---|---:|---:|---:|
-| gpt-oss-20b (mostly MXFP4) | prompt, 512 tokens | 30 | 79-85 | about 2.7x |
-| gpt-oss-20b (mostly MXFP4) | generation | 18.4 | 22.5 | +22% |
-| Qwen3-8B Q4_K_M | prompt, 512 tokens | 21.5 | 47.5 | 2.2x |
-| Qwen3-8B Q4_K_M | generation | 10.8 | 12.7 | +18% |
-| TinyLlama 1.1B Q4_K_M | prompt, 512 tokens | 141 | 263-276 | about 1.9x |
-| TinyLlama 1.1B Q4_K_M | generation | 71-77 | 73-79 | no clear change |
+| gpt-oss-20b (mostly MXFP4) | prompt, 512 tokens | 30.7 | 81.5 | 2.7x |
+| gpt-oss-20b (mostly MXFP4) | generation | 15.2 | 18.1 (14.8-23.7) | about +19% |
+| Qwen3-8B Q4_K_M | prompt, 512 tokens | 21.6 | 68.1 | 3.2x |
+| Qwen3-8B Q4_K_M | generation | 9.4 | 10.0 (9.0-10.8) | about +7% |
+| TinyLlama 1.1B Q4_K_M | prompt, 512 tokens | 141 | 393 | 2.8x |
+| TinyLlama 1.1B Q4_K_M | generation | 51 (47-58) | 60 (46-69) | no clear change |
 
-**Where this was measured:** a shared virtualized instance at the OSU Open Source Lab (8 vCPUs, 16 GB). Other work on the same host affects the numbers. Generation figures for the two larger models are medians of 4 or 5 alternating rounds, and single runs varied by 20% or more. Treat these as a comparison of code on one VM, not as a rating of POWER10 hardware.
+**What the Q6_K kernel added:** in the same rounds, the previous version of this patch (no Q6_K kernel) reached 47.3 on the Qwen3-8B prompt test and 293 on TinyLlama. It was also about 4% faster in two places: the gpt-oss-20b prompt test (84.7) and Qwen3-8B generation (10.5). The runs overlap there, so that may be noise or a small real cost.
 
-**Output quality:** perplexity on a short text (512-token context) was 6.67 with the patch and 6.69 without on gpt-oss-20b (6 chunks), and 15.45 against 15.42 on TinyLlama (12 chunks). Both differences are far inside the error bars. Generated text is not always word-for-word identical, because the floating-point rounding differs. Longer quality runs are still to do.
+**Where this was measured:** a shared virtualized instance at the OSU Open Source Lab (8 vCPUs, 16 GB). Other work on the same host affects the numbers. Generation varied by 20% or more between single runs, so the range is shown where it matters. Treat these as a comparison of code on one VM, not as a rating of POWER10 hardware.
+
+**Output quality:** perplexity on a short text (512-token context) was 6.67 with the patch and 6.69 without on gpt-oss-20b (6 chunks), and 15.45 against 15.42 on TinyLlama (12 chunks). Both differences are far inside the error bars. Those two were measured before the Q6_K kernel was added. For Q4_K and Q6_K together (6 chunks, against the same code built for POWER9, kernels tested without the MXFP4 part), the mean KL divergence was 0.0026 on TinyLlama and 0.0027 on Qwen3-8B, and the most likely next token was the same 97.4% and 98.2% of the time. Generated text is not always word-for-word identical, because the floating-point rounding differs. Longer quality runs are still to do.
 
 ## Build and test
 
@@ -29,11 +31,11 @@ On a little-endian POWER10:
 ./build.sh
 ```
 
-This fetches the tested llama.cpp commit, applies the patch, builds it and runs the kernel tests. The kernels are used automatically. `--repack 0` turns them off in `llama-bench` (`--no-repack` in the other tools), so you can compare both in one binary.
+This fetches the tested llama.cpp commit, applies the patch, builds it and runs the kernel tests. It has been run with gcc 13.3 and gcc 14.2. To pick a compiler, set `CC` and `CXX`. Versions of this patch from before 2026-12-18 only build with gcc 13. The kernels are used automatically. `--repack 0` turns them off in `llama-bench` (`--no-repack` in the other tools), so you can compare both in one binary.
 
 ## What is in the patch
 
-- **Q4_K and MXFP4 matrix kernels** (`xvi8ger4pp`) for prompt processing, using the interleaved weight layouts llama.cpp already has (`q4_K_8x4` and `mxfp4_4x4`).
+- **Q4_K, Q6_K and MXFP4 matrix kernels** (`xvi8ger4pp`) for prompt processing, using the interleaved weight layouts llama.cpp already has (`q4_K_8x4`, `q6_K_8x4` and `mxfp4_4x4`).
 - **Vector kernels** (`vmsummbm`) for generation. One token at a time would waste most of each matrix instruction.
 - **Vector versions of the activation quantizers**, which were scalar code in this path.
 - **Batching for mixture-of-experts models:** rows sent to the same expert are grouped, so the matrix kernels can be used there too.
@@ -41,9 +43,9 @@ This fetches the tested llama.cpp commit, applies the patch, builds it and runs 
 
 ## Limits
 
-- Q4_K tensors need a row count divisible by 8, and MXFP4 tensors one divisible by 4. Others use the normal path.
+- Q4_K and Q6_K tensors need a row count divisible by 8, and MXFP4 tensors one divisible by 4. Others use the normal path.
 - Repacked weights are copied into memory instead of being memory-mapped, so the model has to fit in RAM.
-- Q5_K, Q6_K and the IQ formats still have no MMA path.
+- Q5_K and the IQ formats still have no MMA path.
 - Builds for other POWER CPUs do not use these kernels. The patched library was compiled for POWER8 and POWER9 as a check, but not benchmarked there.
 
 ## Thanks
