@@ -17,7 +17,9 @@ Tokens per second, higher is better. Based on llama.cpp commit `e14727229`, with
 | TinyLlama 1.1B Q4_K_M | prompt, 512 tokens | 141 | 393 | 2.8x |
 | TinyLlama 1.1B Q4_K_M | generation | 51 (47-58) | 60 (46-69) | no clear change |
 
-**What the Q6_K kernel added:** in the same rounds, the previous version of this patch (no Q6_K kernel) reached 47.3 on the Qwen3-8B prompt test and 293 on TinyLlama. It was also about 4% faster in two places: the gpt-oss-20b prompt test (84.7) and Qwen3-8B generation (10.5). The runs overlap there, so that may be noise or a small real cost.
+**What the Q6_K kernel added:** in the same rounds, the previous version of this patch (no Q6_K kernel) reached 47.3 on the Qwen3-8B prompt test and 293 on TinyLlama. In 15 more paired rounds, generation on Qwen3-8B with 8 threads was about 4% slower with the Q6_K kernel (slower in 12 of 15 rounds), and gpt-oss-20b prompt processing was unchanged.
+
+**A setting worth trying for generation:** POWER CPUs have a register (DSCR) that sets how far ahead the hardware prefetches memory. With the deepest setting (7) and 8 threads, generation went from 12.1 to 15.3 tokens per second on Qwen3-8B and from 20.2 to 23.0 on gpt-oss-20b (medians of 6 rounds, 2026-12-18). llama.cpp's normal code gained as well (10.7 to 13.9 and 16.9 to 19.6). Prompt processing did not change. This patch does not set it. On Linux, `ppc64_cpu --dscr=7` sets it for the whole machine, as root.
 
 **Where this was measured:** a shared virtualized instance at the OSU Open Source Lab (8 vCPUs, 16 GB). Other work on the same host affects the numbers. Generation varied by 20% or more between single runs, so the range is shown where it matters. Treat these as a comparison of code on one VM, not as a rating of POWER10 hardware.
 
