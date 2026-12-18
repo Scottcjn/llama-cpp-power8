@@ -20,7 +20,7 @@ cmake -S llama.cpp -B "build-$CPU" -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_S
 ninja -C "build-$CPU" llama-bench llama-completion
 
 for t in test_q4_k test_mxfp4; do
-    g++ -std=c++17 -O2 -mcpu="$CPU" -Illama.cpp/ggml/include -Illama.cpp/ggml/src -Illama.cpp/ggml/src/ggml-cpu \
+    "${CXX:-g++}" -std=c++17 -O2 -mcpu="$CPU" -Illama.cpp/ggml/include -Illama.cpp/ggml/src -Illama.cpp/ggml/src/ggml-cpu \
         "$HERE/tests/$t.cpp" -o "build-$CPU/$t" \
         -Wl,--start-group $(find "build-$CPU" -name 'libggml*.a') -Wl,--end-group -fopenmp -lm
     "./build-$CPU/$t" | grep -v '^PASS'

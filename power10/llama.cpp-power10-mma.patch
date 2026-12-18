@@ -62,10 +62,10 @@ index 496efde..dcc4610 100644
  #define ggml_gemm_q8_0_4x8_q8_0_generic ggml_gemm_q8_0_4x8_q8_0
 diff --git a/ggml/src/ggml-cpu/arch/powerpc/repack.cpp b/ggml/src/ggml-cpu/arch/powerpc/repack.cpp
 new file mode 100644
-index 0000000..47a43b4
+index 0000000..3620c16
 --- /dev/null
 +++ b/ggml/src/ggml-cpu/arch/powerpc/repack.cpp
-@@ -0,0 +1,690 @@
+@@ -0,0 +1,699 @@
 +#define GGML_COMMON_IMPL_CPP
 +#define GGML_COMMON_DECL_CPP
 +#include "ggml-common.h"
@@ -410,12 +410,14 @@ index 0000000..47a43b4
 +            v_u8 alo[RN], ahi[RN];
 +#pragma GCC unroll 2
 +            for (int rn = 0; rn < RN; rn++) {
-+                alo[rn] = (v_u8) vec_xl(g * 16,      a[rn * nb + l].qs);
-+                ahi[rn] = (v_u8) vec_xl(g * 16 + 64, a[rn * nb + l].qs);
++                const int8_t * qa = a[rn * nb + l].qs;
++                alo[rn] = (v_u8) vec_xl(g * 16,      qa);
++                ahi[rn] = (v_u8) vec_xl(g * 16 + 64, qa);
 +            }
 +#pragma GCC unroll 4
 +            for (int rm = 0; rm < RM; rm++) {
-+                const v_u8 w   = vec_xl(g * 16, b[rm * nb + l].qs);
++                const uint8_t * qb = b[rm * nb + l].qs;
++                const v_u8 w   = vec_xl(g * 16, qb);
 +                const v_u8 wlo = vec_perm(kv, kv, vec_and(w, m4b));
 +                const v_u8 whi = vec_perm(kv, kv, vec_sr (w, sh4));
 +#pragma GCC unroll 2
@@ -437,12 +439,17 @@ index 0000000..47a43b4
 +            for (int rn = 0; rn < RN; rn++) {
 +                const q8_0x4_info * ai = info + rn * nb + l;
 +
++                const float   * pd = ai->d;
++                const int32_t * pc = ai->comp;
++                const v_f32 vd = vec_xl(0, pd);
++                const v_i32 vc = vec_xl(0, pc);
++
 +                v_i32 v[4];
 +                __builtin_mma_disassemble_acc(v, &acc[rn][rm]);
 +#pragma GCC unroll 4
 +                for (int m = 0; m < 4; m++) {
-+                    const v_f32 vf = vec_ctf(vec_sub(v[m], vec_splats(ai->comp[m])), 0);
-+                    sumf[rn][rm][m] = vec_madd(vf, vec_mul(e, vec_splats(ai->d[m])), sumf[rn][rm][m]);
++                    const v_f32 vf = vec_ctf(vec_sub(v[m], vec_splats(vc[m])), 0);
++                    sumf[rn][rm][m] = vec_madd(vf, vec_mul(e, vec_splats(vd[m])), sumf[rn][rm][m]);
 +                }
 +            }
 +        }
@@ -484,8 +491,9 @@ index 0000000..47a43b4
 +    }
 +
 +    for (int l = 0; l < nb; l++) {
-+        const v_i8 alo = vec_xl(0,  a[l].qs);
-+        const v_i8 ahi = vec_xl(16, a[l].qs);
++        const int8_t * qa = a[l].qs;
++        const v_i8 alo = vec_xl(0,  qa);
++        const v_i8 ahi = vec_xl(16, qa);
 +
 +        // 12 * sum(a)
 +        const v_i32 c4   = vec_msum(ahi, bias, vec_msum(alo, bias, vec_splats(0)));
@@ -504,7 +512,8 @@ index 0000000..47a43b4
 +            const v_i8 qhi = (v_i8) vec_splats(((v_i32) ahi)[g]);
 +#pragma GCC unroll 4
 +            for (int x = 0; x < RX; x++) {
-+                const v_u8 w = vec_xl(g * 16, b[x * nb + l].qs);
++                const uint8_t * qb = b[x * nb + l].qs;
++                const v_u8 w = vec_xl(g * 16, qb);
 +                lo[x] = vec_msum(qlo, vec_perm(kv, kv, vec_and(w, m4b)), lo[x]);
 +                hi[x] = vec_msum(qhi, vec_perm(kv, kv, vec_sr (w, sh4)), hi[x]);
 +            }
